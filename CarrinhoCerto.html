@@ -148,8 +148,9 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
       <label class="field c6" for="cNome"><span>Produto</span><input class="inp" id="cNome" list="sugestoes" autocomplete="off" placeholder="Ex.: Arroz branco"></label>
       <label class="field c2" for="cTem"><span>Tenho</span><input class="inp m" id="cTem" inputmode="decimal" autocomplete="off" placeholder="0"></label>
       <label class="field c2" for="cUn"><span>Unidade</span><select class="inp" id="cUn"></select></label>
-      <label class="field c2" for="cPer"><span>Por pessoa</span><input class="inp m" id="cPer" inputmode="decimal" autocomplete="off" placeholder="opcional"></label>
+      <label class="field c2" for="cPer"><span>Cada pessoa usa</span><input class="inp m" id="cPer" inputmode="decimal" autocomplete="off" placeholder="opcional"></label>
     </div>
+    <div class="hints" id="cPrev"></div>
     <p class="erro" id="cErro" role="alert"></p>
     <div class="acoes"><button type="submit" class="btn">Guardar em casa</button></div>
   </form>
@@ -319,8 +320,9 @@ body.com-barra .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
     <div class="grid">
       <label class="field c2" for="eTem"><span>Tenho</span><input class="inp m" id="eTem" inputmode="decimal" autocomplete="off"></label>
       <label class="field c2" for="eUn"><span>Unidade</span><select class="inp" id="eUn"></select></label>
-      <label class="field c2" for="ePer"><span>Por pessoa</span><input class="inp m" id="ePer" inputmode="decimal" autocomplete="off" placeholder="opcional"></label>
+      <label class="field c2" for="ePer"><span>Cada pessoa usa</span><input class="inp m" id="ePer" inputmode="decimal" autocomplete="off" placeholder="opcional"></label>
     </div>
+    <div class="hints" id="ePrev"></div>
     <p class="erro" id="eErro" role="alert"></p>
     <div class="acoes">
       <button type="submit" class="btn">Salvar</button>
@@ -534,7 +536,7 @@ function renderCasa(){
     var n=needOf(p),m=missingOf(p),chip,meta='';
     if(n==null){chip='<span class="chip mute">Sem meta</span>'}
     else{
-      meta='Meta: '+fmtQty(n)+' '+p.unit+' ('+fmtQty(p.per)+' × '+state.people+')';
+      meta='Meta: '+fmtQty(n)+' '+p.unit+' ('+fmtQty(p.per)+' '+p.unit+' por pessoa × '+state.people+')';
       if(m>0){falta++;chip='<span class="chip warn">Falta '+fmtQty(m)+' '+p.unit+'</span>'}
       else chip='<span class="chip good">Suficiente</span>';
     }
@@ -681,6 +683,20 @@ $('#mNota').addEventListener('click',function(){
   touch();mReset();toast('Anotado na lista: '+it.name);
 });
 
+/* ---------- Em casa: mostra a conta enquanto digita ---------- */
+function prevMeta(pf){
+  var per=parseNum($('#'+pf+'Per').value),un=$('#'+pf+'Un').value,have=parseNum($('#'+pf+'Tem').value)||0,out=[];
+  if(per>0){
+    var p={per:per,unit:un,have:have},n=needOf(p),m=missingOf(p),gente=state.people+(state.people===1?' pessoa':' pessoas');
+    out.push({c:m>0?'warn':'good',t:'Cada pessoa usa '+fmtQty(per)+' '+un+' até a próxima compra → '+gente+' precisam de '+fmtQty(n)+' '+un+'. '+(m>0?'Falta comprar '+fmtQty(m)+' '+un+'.':'Você já tem o suficiente.')});
+  }
+  paintHints($('#'+pf+'Prev'),out);
+}
+['c','e'].forEach(function(pf){
+  ['Per','Tem'].forEach(function(f){$('#'+pf+f).addEventListener('input',function(){prevMeta(pf)})});
+  $('#'+pf+'Un').addEventListener('change',function(){prevMeta(pf)});
+});
+
 /* ---------- Em casa: formulário ---------- */
 $('#fCasa').addEventListener('submit',function(e){
   e.preventDefault();
@@ -690,12 +706,13 @@ $('#fCasa').addEventListener('submit',function(e){
   if($('#cTem').value.trim()===''){have=0}
   if(isNaN(have)||have<0){err.textContent='“Tenho” precisa ser um número, como 2 ou 0,5.';$('#cTem').focus();return}
   if($('#cPer').value.trim()===''){per=0}
-  if(isNaN(per)||per<0){err.textContent='“Por pessoa” precisa ser um número, como 1 ou 0,5.';$('#cPer').focus();return}
+  if(isNaN(per)||per<0){err.textContent='“Cada pessoa usa” precisa ser um número, como 1 ou 0,5.';$('#cPer').focus();return}
   var key=norm(name);
   if(state.pantry.some(function(p){return norm(p.name)===key&&p.unit===un})){err.textContent='Esse produto já está guardado. Toque no nome dele para editar.';return}
   state.pantry.push({id:uid(),name:name,have:have,unit:un,per:per});
   touch();
   $('#cNome').value='';$('#cTem').value='';$('#cPer').value='';$('#cNome').focus();
+  prevMeta('c');
   toast('Guardado em casa: '+name);
 });
 $('#btnFalta').addEventListener('click',function(){
@@ -804,6 +821,7 @@ function openCasa(p){
   $('#eTem').value=String(p.have).replace('.',',');
   $('#ePer').value=p.per?String(p.per).replace('.',','):'';
   $('#eErro').textContent='';
+  prevMeta('e');
   openDlg($('#dlgCasa'));
 }
 $('#fCasaEd').addEventListener('submit',function(e){

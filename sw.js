@@ -1,6 +1,6 @@
 // Guarda o app no aparelho para abrir sem internet.
 // Ao mudar algum arquivo, troque a versão para o celular baixar de novo.
-const CACHE = 'carrinho-certo-v3';
+const CACHE = 'carrinho-certo-v4';
 const FILES = ['./CarrinhoCerto.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
