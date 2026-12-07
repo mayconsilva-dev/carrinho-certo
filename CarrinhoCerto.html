@@ -63,7 +63,7 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
 .money-in input{border:0;background:none;width:100%;min-width:0;outline:none;font-family:var(--font-mono);font-size:16px}
 .money-in:focus-within{outline:3px solid var(--focus);outline-offset:2px}
 .demo{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--info-bg);color:var(--info);font-size:14px}
-.demo .btn{min-height:38px;padding:0 14px;font-size:14px;flex:none}
+.demo .btn{min-height:44px;padding:0 14px;font-size:14px;flex:none}
 </style>
 <section class="cfg" aria-label="Dados da compra">
   <div class="cfg-item">
@@ -79,6 +79,10 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
     <span class="money-in"><span class="num">R$</span><input id="orcamento" inputmode="decimal" placeholder="sem limite" autocomplete="off"></span>
   </label>
 </section>
+<div id="novaVersao" class="demo" role="status" hidden>
+  <span>Nova versão disponível.</span>
+  <button type="button" class="btn" id="btnAtualizar">Atualizar</button>
+</div>
 <div id="demo" class="demo" hidden>
   <span>Os dados abaixo são um exemplo para você ver como funciona.</span>
   <button type="button" class="btn sec" id="btnZerar">Começar do zero</button>
@@ -981,7 +985,23 @@ setSync('local');
 render();
 mUpdate();
 initRemote();
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(function(){});
+/* service worker: só em http(s); versão nova espera a pessoa tocar em Atualizar */
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+  var pediuAtualizar=false;
+  var avisar=function(w){
+    if(!w||!navigator.serviceWorker.controller)return;
+    $('#novaVersao').hidden=false;
+    $('#btnAtualizar').onclick=function(){pediuAtualizar=true;w.postMessage('atualizar')};
+  };
+  navigator.serviceWorker.register('sw.js').then(function(reg){
+    avisar(reg.waiting);
+    reg.addEventListener('updatefound',function(){
+      var w=reg.installing;
+      w.addEventListener('statechange',function(){if(w.state==='installed')avisar(w)});
+    });
+  }).catch(function(){});
+  navigator.serviceWorker.addEventListener('controllerchange',function(){if(pediuAtualizar)location.reload()});
+}
 })();
 </script>
 </body>
