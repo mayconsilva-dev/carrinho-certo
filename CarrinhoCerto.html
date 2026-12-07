@@ -143,12 +143,12 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
   </style>
   <form class="card" id="fCasa" novalidate>
     <h2>O que você já tem</h2>
-    <p class="ajuda">Informe o estoque e, se quiser, quanto cada pessoa usa até a próxima compra. O app calcula o que falta para <b id="casaPessoas">2 pessoas</b>.</p>
+    <p class="ajuda">Informe o estoque e, se quiser, quanto a casa toda costuma usar em um mês. O app calcula o que falta comprar.</p>
     <div class="grid">
       <label class="field c6" for="cNome"><span>Produto</span><input class="inp" id="cNome" list="sugestoes" autocomplete="off" placeholder="Ex.: Arroz branco"></label>
       <label class="field c2" for="cTem"><span>Tenho</span><input class="inp m" id="cTem" inputmode="decimal" autocomplete="off" placeholder="0"></label>
       <label class="field c2" for="cUn"><span>Unidade</span><select class="inp" id="cUn"></select></label>
-      <label class="field c2" for="cPer"><span>Cada pessoa usa</span><input class="inp m" id="cPer" inputmode="decimal" autocomplete="off" placeholder="opcional"></label>
+      <label class="field c2" for="cPer"><span>Quantidade mês</span><input class="inp m" id="cPer" inputmode="decimal" autocomplete="off" placeholder="opcional"></label>
     </div>
     <div class="hints" id="cPrev"></div>
     <p class="erro" id="cErro" role="alert"></p>
@@ -320,7 +320,7 @@ body.com-barra .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
     <div class="grid">
       <label class="field c2" for="eTem"><span>Tenho</span><input class="inp m" id="eTem" inputmode="decimal" autocomplete="off"></label>
       <label class="field c2" for="eUn"><span>Unidade</span><select class="inp" id="eUn"></select></label>
-      <label class="field c2" for="ePer"><span>Cada pessoa usa</span><input class="inp m" id="ePer" inputmode="decimal" autocomplete="off" placeholder="opcional"></label>
+      <label class="field c2" for="ePer"><span>Quantidade mês</span><input class="inp m" id="ePer" inputmode="decimal" autocomplete="off" placeholder="opcional"></label>
     </div>
     <div class="hints" id="ePrev"></div>
     <p class="erro" id="eErro" role="alert"></p>
@@ -404,7 +404,7 @@ function planned(){return state.list.filter(function(i){return i.price==null})}
 function cartTotal(){return sumMoney(cart().map(function(i){return lineTotal(i.qty,i.price)}))}
 function needOf(p){
   if(!p.per)return null;
-  var raw=p.per*state.people;
+  var raw=p.per;
   return COUNT_UNITS[p.unit]?Math.ceil(raw-1e-9):round3(raw);
 }
 function missingOf(p){var n=needOf(p);return n==null?0:Math.max(0,round3(n-p.have))}
@@ -530,13 +530,12 @@ function renderSugestoes(){
   $('#sugestoes').innerHTML=out.map(function(n){return '<option value="'+esc(n)+'"></option>'}).join('');
 }
 function renderCasa(){
-  $('#casaPessoas').textContent=state.people+(state.people===1?' pessoa':' pessoas');
   var falta=0;
   var html=state.pantry.map(function(p){
     var n=needOf(p),m=missingOf(p),chip,meta='';
     if(n==null){chip='<span class="chip mute">Sem meta</span>'}
     else{
-      meta='Meta: '+fmtQty(n)+' '+p.unit+' ('+fmtQty(p.per)+' '+p.unit+' por pessoa × '+state.people+')';
+      meta='Usa '+fmtQty(p.per)+' '+p.unit+' por mês';
       if(m>0){falta++;chip='<span class="chip warn">Falta '+fmtQty(m)+' '+p.unit+'</span>'}
       else chip='<span class="chip good">Suficiente</span>';
     }
@@ -547,7 +546,7 @@ function renderCasa(){
   $('#listaCasa').innerHTML=html||'<li class="vazio">Nada guardado ainda. Cadastre o que já tem para não comprar em dobro.</li>';
   var bt=$('#btnFalta'),send=toSend().length;
   bt.disabled=send===0;
-  bt.textContent=send?('Enviar o que falta para a lista ('+send+')'):(falta?'O que falta já está na lista':'Nada faltando para '+state.people+(state.people===1?' pessoa':' pessoas'));
+  bt.textContent=send?('Enviar o que falta para a lista ('+send+')'):(falta?'O que falta já está na lista':'Nada faltando para o mês');
   $('#bCasa').textContent=falta||'';
 }
 function renderMercado(){
@@ -625,7 +624,7 @@ function hintsFor(name,unit){
       txt='Você já tem '+fmtQty(p.have)+' '+p.unit+' de '+p.name+' em casa';
       if(n!=null){
         var m=missingOf(p);
-        txt+=m>0?'. Faltam '+fmtQty(m)+' '+p.unit+' para '+state.people+(state.people===1?' pessoa.':' pessoas.'):'. É o suficiente para '+state.people+(state.people===1?' pessoa.':' pessoas.');
+        txt+=m>0?'. Faltam '+fmtQty(m)+' '+p.unit+' para o mês.':'. É o suficiente para o mês.';
         out.push({c:m>0?'warn':'info',t:txt});
       }else out.push({c:'info',t:txt+'.'});
     }
@@ -687,8 +686,8 @@ $('#mNota').addEventListener('click',function(){
 function prevMeta(pf){
   var per=parseNum($('#'+pf+'Per').value),un=$('#'+pf+'Un').value,have=parseNum($('#'+pf+'Tem').value)||0,out=[];
   if(per>0){
-    var p={per:per,unit:un,have:have},n=needOf(p),m=missingOf(p),gente=state.people+(state.people===1?' pessoa':' pessoas');
-    out.push({c:m>0?'warn':'good',t:'Cada pessoa usa '+fmtQty(per)+' '+un+' até a próxima compra → '+gente+' precisam de '+fmtQty(n)+' '+un+'. '+(m>0?'Falta comprar '+fmtQty(m)+' '+un+'.':'Você já tem o suficiente.')});
+    var p={per:per,unit:un,have:have},n=needOf(p),m=missingOf(p);
+    out.push({c:m>0?'warn':'good',t:'A casa usa '+fmtQty(n)+' '+un+' por mês. '+(m>0?'Falta comprar '+fmtQty(m)+' '+un+'.':'Você já tem o suficiente.')});
   }
   paintHints($('#'+pf+'Prev'),out);
 }
@@ -706,7 +705,7 @@ $('#fCasa').addEventListener('submit',function(e){
   if($('#cTem').value.trim()===''){have=0}
   if(isNaN(have)||have<0){err.textContent='“Tenho” precisa ser um número, como 2 ou 0,5.';$('#cTem').focus();return}
   if($('#cPer').value.trim()===''){per=0}
-  if(isNaN(per)||per<0){err.textContent='“Cada pessoa usa” precisa ser um número, como 1 ou 0,5.';$('#cPer').focus();return}
+  if(isNaN(per)||per<0){err.textContent='“Quantidade mês” precisa ser um número, como 1 ou 0,5.';$('#cPer').focus();return}
   var key=norm(name);
   if(state.pantry.some(function(p){return norm(p.name)===key&&p.unit===un})){err.textContent='Esse produto já está guardado. Toque no nome dele para editar.';return}
   state.pantry.push({id:uid(),name:name,have:have,unit:un,per:per});
@@ -831,7 +830,7 @@ $('#fCasaEd').addEventListener('submit',function(e){
   var name=$('#eNome').value.trim(),have=$('#eTem').value.trim()===''?0:parseNum($('#eTem').value),per=$('#ePer').value.trim()===''?0:parseNum($('#ePer').value),err=$('#eErro');
   if(!name){err.textContent='Digite o nome do produto.';return}
   if(isNaN(have)||have<0){err.textContent='“Tenho” precisa ser um número.';return}
-  if(isNaN(per)||per<0){err.textContent='“Por pessoa” precisa ser um número.';return}
+  if(isNaN(per)||per<0){err.textContent='“Quantidade mês” precisa ser um número.';return}
   p.name=name;p.have=have;p.per=per;p.unit=$('#eUn').value;
   closeDlg($('#dlgCasa'));touch();
 });
