@@ -181,6 +181,7 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
     <div class="acoes">
       <button type="submit" class="btn">Adicionar ao carrinho</button>
       <button type="button" class="btn sec" id="mNota">Só anotar</button>
+      <button type="button" class="btn sec" id="btnComparar">Qual compensa mais?</button>
     </div>
   </form>
 
@@ -368,6 +369,27 @@ body.com-barra .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
   </div>
 </dialog>
 
+<style>
+#dlgComparar{max-height:calc(100dvh - 24px)}
+.opc{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10px;margin:0}
+.opc legend{font-size:13px;font-weight:700;color:var(--muted);padding:0 4px}
+.res{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.res li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line)}
+.res li.melhor{border-color:var(--good);background:var(--good-bg)}
+.res .pb{font-weight:600;margin-left:auto}
+.res .btn{min-height:44px;font-size:14px;padding:0 14px;flex:1 1 100%}
+</style>
+<dialog id="dlgComparar" aria-labelledby="cmpT">
+  <form class="dlg" id="fComparar" novalidate>
+    <h2 id="cmpT">Qual compensa mais?</h2>
+    <p class="meta" style="margin:0">Preencha 2 a 4 embalagens do mesmo produto. O app calcula o preço por kg, por litro ou por unidade.</p>
+    <label class="field" for="cmpNome"><span>Produto</span><input class="inp" id="cmpNome" list="sugestoes" autocomplete="off" placeholder="Ex.: Arroz"></label>
+    <div id="cmpOpcoes" style="display:flex;flex-direction:column;gap:10px"></div>
+    <div aria-live="polite"><p class="hint warn" id="cmpMsg" hidden style="margin:0"></p><ul class="res" id="cmpRes"></ul></div>
+    <div class="acoes"><button type="button" class="btn sec" id="cmpFechar">Fechar</button></div>
+  </form>
+</dialog>
+
 <dialog id="dlgImport" aria-labelledby="impT">
   <form class="dlg" id="fImport" novalidate>
     <h2 id="impT">Importar backup?</h2>
@@ -383,6 +405,7 @@ body.com-barra .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 <datalist id="sugestoes"></datalist>
 <div id="toast" class="toast" role="status" hidden></div>
 
+<script src="logica.js"></script>
 <script>
 (function(){
 'use strict';
@@ -923,6 +946,60 @@ $('#btnCopiar').addEventListener('click',function(){
 });
 $('#copiaFechar').addEventListener('click',function(){closeDlg($('#dlgCopia'))});
 
+/* ---------- Qual compensa mais? ---------- */
+var CMP_UN=['g','kg','ml','L','un'];
+$('#cmpOpcoes').innerHTML=[0,1,2,3].map(function(i){
+  var n=i+1;
+  return '<fieldset class="opc"><legend>Opção '+n+(i>1?' (opcional)':'')+'</legend><div class="grid">'
+    +'<label class="field c2" for="cmpTam'+i+'"><span>Tamanho</span><input class="inp m" id="cmpTam'+i+'" inputmode="decimal" autocomplete="off"'+(i<2?' placeholder="500"':'')+'></label>'
+    +'<label class="field c2" for="cmpUn'+i+'"><span>Unidade</span><select class="inp" id="cmpUn'+i+'">'+CMP_UN.map(function(u){return '<option>'+u+'</option>'}).join('')+'</select></label>'
+    +'<label class="field c2" for="cmpPreco'+i+'"><span>Preço</span><input class="inp m" id="cmpPreco'+i+'" inputmode="decimal" autocomplete="off"'+(i<2?' placeholder="0,00"':'')+'></label>'
+    +'</div></fieldset>';
+}).join('');
+var cmpOps=[];
+function opcTxt(o){return fmtQty(o.size)+' '+o.unit+' por '+fmtBRL(o.price)}
+function cmpUpdate(){
+  cmpOps=[];
+  for(var i=0;i<4;i++){
+    var t=$('#cmpTam'+i).value.trim(),p=$('#cmpPreco'+i).value.trim();
+    if(t||p)cmpOps.push({n:i+1,size:parseNum(t),unit:$('#cmpUn'+i).value,price:parseNum(p)});
+  }
+  var msg=$('#cmpMsg'),ul=$('#cmpRes');
+  msg.hidden=true;ul.innerHTML='';
+  if(cmpOps.length<2)return;
+  var r=Logica.compararOpcoes(cmpOps);
+  if(r.erro){msg.textContent=r.erro.replace(/opção (\d)/,function(_,k){return 'opção '+cmpOps[k-1].n});msg.hidden=false;return}
+  var nomes=function(ix){return ix.map(function(k){return cmpOps[k].n}).join(' e ')};
+  if(r.economia===0)msg.textContent='Empate: todas saem por '+fmtBRL(r.itens[0].porBase)+' por '+r.base+'.';
+  else msg.textContent=(r.baratas.length>1?'Empate entre as opções '+nomes(r.baratas)+'. Elas saem ':'A opção '+nomes(r.baratas)+' sai ')+fmtQty(Math.round(r.economia*10)/10)+'% mais barata que '+(r.caras.length>1?'as opções ':'a opção ')+nomes(r.caras)+'.';
+  msg.className='hint '+(r.economia===0?'info':'good');msg.hidden=false;
+  ul.innerHTML=r.itens.map(function(it){
+    var o=cmpOps[it.indice],best=r.economia>0&&r.baratas.indexOf(it.indice)>=0;
+    return '<li'+(best?' class="melhor"':'')+'><span><b>Opção '+o.n+'</b> · '+esc(opcTxt(o))+'</span>'+(best?'<span class="chip good">Mais barata</span>':'')
+      +'<span class="pb num">'+fmtBRL(it.porBase)+'/'+r.base+'</span>'
+      +'<button type="button" class="btn'+(best?'':' sec')+'" data-usar="'+it.indice+'">Usar esta opção</button></li>';
+  }).join('');
+}
+$('#fComparar').addEventListener('input',cmpUpdate);
+$('#fComparar').addEventListener('change',cmpUpdate);
+$('#fComparar').addEventListener('submit',function(e){e.preventDefault()});
+$('#cmpRes').addEventListener('click',function(e){
+  var b=e.target.closest('[data-usar]');if(!b)return;
+  var o=cmpOps[+b.dataset.usar],nome=$('#cmpNome').value.trim()||'Produto',un;
+  /* 1 kg, 1 L ou 1 un entram na própria unidade; outras embalagens entram como 1 pacote */
+  if(o.size===1&&(o.unit==='kg'||o.unit==='L'||o.unit==='un'))un=o.unit;
+  else{un='pct';nome+=' '+fmtQty(o.size)+' '+o.unit}
+  $('#mNome').value=nome;$('#mQtd').value='1';$('#mUn').value=un;
+  $('#mPreco').value=o.price.toFixed(2).replace('.',',');priceTouched=true;
+  closeDlg($('#dlgComparar'));mUpdate();$('#mNome').focus();
+  toast('Confira e toque em Adicionar');
+});
+$('#btnComparar').addEventListener('click',function(){
+  if(!$('#cmpNome').value)$('#cmpNome').value=$('#mNome').value.trim();
+  cmpUpdate();openDlg($('#dlgComparar'));
+});
+$('#cmpFechar').addEventListener('click',function(){closeDlg($('#dlgComparar'))});
+
 /* ---------- backup ---------- */
 function isNum(n,min){return typeof n==='number'&&isFinite(n)&&n>=min}
 function isStr(x){return typeof x==='string'}
@@ -973,7 +1050,7 @@ $('#fImport').addEventListener('submit',function(e){
 $('#impCancelar').addEventListener('click',function(){pendingImport=null;closeDlg($('#dlgImport'))});
 
 /* fecha diálogos ao tocar fora */
-['dlgItem','dlgCasa','dlgFim','dlgCopia','dlgImport'].forEach(function(id){
+['dlgItem','dlgCasa','dlgFim','dlgCopia','dlgImport','dlgComparar'].forEach(function(id){
   var d=document.getElementById(id);
   d.addEventListener('click',function(e){if(e.target===d)closeDlg(d)});
 });
