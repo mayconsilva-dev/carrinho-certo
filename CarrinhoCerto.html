@@ -203,6 +203,7 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
   .delta{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
   .delta.up{background:var(--bad-bg);color:var(--bad)}
   .delta.down{background:var(--good-bg);color:var(--good)}
+  .tirar{margin-left:auto;background:none;border:1.5px solid var(--bad);color:var(--bad);border-radius:999px;font:600 13px var(--font-body);min-height:34px;padding:0 12px;cursor:pointer}
   .cupom-f{display:flex;flex-direction:column;gap:4px;font-size:13px}
   .cupom-f div{display:flex;justify-content:space-between;gap:10px}
   .cupom .vazio{font-family:var(--font-body)}
@@ -387,40 +388,11 @@ function fillUnits(sel,val){
 }
 
 /* ---------- estado ---------- */
-function seed(){
-  var d=new Date();d.setDate(d.getDate()-14);
-  var iso=d.toISOString();
-  var hist=[['Arroz branco',5,'kg',5.99],['Feijão carioca',3,'kg',8.49],['Leite integral',12,'un',5.29],['Café',1,'kg',47.5],['Ovos',3,'dz',11.9],['Carne moída',2,'kg',38.9],['Frango',3,'kg',14.9],['Óleo de soja',2,'un',7.99],['Detergente',4,'un',2.59]].map(function(r){return {name:r[0],qty:r[1],unit:r[2],price:r[3],total:lineTotal(r[1],r[3])}});
-  var prices={};
-  hist.forEach(function(i){prices[norm(i.name)]={name:i.name,price:i.price,unit:i.unit,date:iso}});
-  return {v:1,updatedAt:0,demo:true,people:3,budget:450,
-    pantry:[
-      {id:uid(),name:'Arroz branco',have:1,unit:'kg',per:1},
-      {id:uid(),name:'Feijão carioca',have:2,unit:'kg',per:0.5},
-      {id:uid(),name:'Leite integral',have:4,unit:'un',per:4},
-      {id:uid(),name:'Café',have:0.2,unit:'kg',per:0.1},
-      {id:uid(),name:'Ovos',have:1,unit:'dz',per:1},
-      {id:uid(),name:'Óleo de soja',have:1,unit:'un',per:0},
-      {id:uid(),name:'Papel higiênico',have:2,unit:'pct',per:0}
-    ],
-    list:[
-      {id:uid(),name:'Arroz branco',qty:2,unit:'kg',price:6.29},
-      {id:uid(),name:'Leite integral',qty:6,unit:'un',price:5.49},
-      {id:uid(),name:'Café',qty:0.5,unit:'kg',price:49.9},
-      {id:uid(),name:'Ovos',qty:2,unit:'dz',price:12.9},
-      {id:uid(),name:'Detergente',qty:3,unit:'un',price:2.59},
-      {id:uid(),name:'Sabão em pó',qty:1,unit:'un',price:null},
-      {id:uid(),name:'Banana',qty:2,unit:'kg',price:null}
-    ],
-    prices:prices,
-    history:[{id:uid(),date:iso,total:sumMoney(hist.map(function(i){return i.total})),people:3,items:hist}]
-  };
-}
 function empty(){return {v:1,updatedAt:Date.now(),demo:false,people:2,budget:0,pantry:[],list:[],prices:{},history:[]}}
 function loadLocal(){try{var r=localStorage.getItem(LS);if(r){var s=JSON.parse(r);if(s&&s.v===1)return s}}catch(e){}return null}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
 
-var state=loadLocal()||seed();
+var state=loadLocal()||empty();
 var ui={tab:null,editing:null};
 ui.tab=state.list.length?'mercado':'casa';
 
@@ -599,7 +571,7 @@ function rowCart(i){
   }
   var st=unitStep(i.unit);
   return '<li><div class="l1"><button type="button" class="nome" data-act="edit" data-id="'+i.id+'">'+esc(i.name)+'</button><span class="dots" aria-hidden="true"></span><span class="sub">'+fmtBRL(tot)+'</span></div>'
-    +'<div class="l2"><div class="step" role="group" aria-label="Quantidade de '+esc(i.name)+'"><button type="button" data-act="q-" data-id="'+i.id+'" aria-label="Diminuir"'+(i.qty-st<=0?' disabled':'')+'>−</button><span>'+fmtQty(i.qty)+' '+i.unit+'</span><button type="button" data-act="q+" data-id="'+i.id+'" aria-label="Aumentar">+</button></div><span class="x">× '+fmtBRL(i.price)+'</span>'+delta+'</div></li>';
+    +'<div class="l2"><div class="step" role="group" aria-label="Quantidade de '+esc(i.name)+'"><button type="button" data-act="q-" data-id="'+i.id+'" aria-label="Diminuir"'+(i.qty-st<=0?' disabled':'')+'>−</button><span>'+fmtQty(i.qty)+' '+i.unit+'</span><button type="button" data-act="q+" data-id="'+i.id+'" aria-label="Aumentar">+</button></div><span class="x">× '+fmtBRL(i.price)+'</span>'+delta+'<button type="button" class="tirar" data-act="del" data-id="'+i.id+'" aria-label="Tirar '+esc(i.name)+' do carrinho">Tirar</button></div></li>';
 }
 function renderBar(){
   var bar=$('#bar');
