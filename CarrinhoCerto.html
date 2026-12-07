@@ -245,6 +245,16 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
     <h2 id="hHist">Compras finalizadas</h2>
     <div id="listaHist"></div>
   </section>
+  <section class="card" aria-labelledby="hBackup">
+    <h2 id="hBackup">Backup</h2>
+    <p class="ajuda">Guarde uma cópia de tudo (casa, lista e histórico) num arquivo. Serve para trocar de celular ou não perder nada.</p>
+    <div class="acoes">
+      <button type="button" class="btn sec" id="btnExportar">Exportar backup</button>
+      <button type="button" class="btn sec" id="btnImportar">Importar backup</button>
+    </div>
+    <input type="file" id="arqBackup" accept=".json,application/json" hidden aria-label="Arquivo de backup">
+    <p class="erro" id="bkErro" role="alert"></p>
+  </section>
 </section>
 
 </main>
@@ -352,6 +362,18 @@ body.com-barra .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
     <textarea id="copiaTxt" readonly aria-label="Texto da lista"></textarea>
     <div class="acoes"><button type="button" class="btn" id="copiaFechar">Fechar</button></div>
   </div>
+</dialog>
+
+<dialog id="dlgImport" aria-labelledby="impT">
+  <form class="dlg" id="fImport" novalidate>
+    <h2 id="impT">Importar backup?</h2>
+    <p id="impTxt" style="margin:0"></p>
+    <p class="hint warn" style="margin:0">Os dados atuais deste aparelho serão substituídos pelos do arquivo.</p>
+    <div class="acoes">
+      <button type="submit" class="btn">Substituir meus dados</button>
+      <button type="button" class="btn sec" id="impCancelar">Cancelar</button>
+    </div>
+  </form>
 </dialog>
 
 <datalist id="sugestoes"></datalist>
@@ -897,8 +919,57 @@ $('#btnCopiar').addEventListener('click',function(){
 });
 $('#copiaFechar').addEventListener('click',function(){closeDlg($('#dlgCopia'))});
 
+/* ---------- backup ---------- */
+function isNum(n,min){return typeof n==='number'&&isFinite(n)&&n>=min}
+function isStr(x){return typeof x==='string'}
+/* devolve o estado pronto para usar, ou uma mensagem de erro (string) */
+function checkBackup(s){
+  if(!s||typeof s!=='object'||Array.isArray(s))return 'O arquivo não é um backup do Carrinho Certo.';
+  if(s.v!==1)return 'Este backup é de uma versão que este app não conhece ('+String(s.v)+').';
+  if(!isNum(s.people,1)||s.people>20||s.people%1)return 'Número de pessoas inválido no backup.';
+  if(!isNum(s.budget,0))return 'Orçamento inválido no backup.';
+  if(!Array.isArray(s.pantry)||!s.pantry.every(function(p){return p&&isStr(p.id)&&isStr(p.name)&&isNum(p.have,0)&&UNITS.indexOf(p.unit)>=0&&isNum(p.per,0)}))return 'A lista “Em casa” do backup está com defeito.';
+  if(!Array.isArray(s.list)||!s.list.every(function(i){return i&&isStr(i.id)&&isStr(i.name)&&isNum(i.qty,0)&&UNITS.indexOf(i.unit)>=0&&(i.price===null||isNum(i.price,0))}))return 'A lista de compras do backup está com defeito.';
+  if(!s.prices||typeof s.prices!=='object'||Array.isArray(s.prices)||!Object.keys(s.prices).every(function(k){var p=s.prices[k];return p&&isStr(p.name)&&isNum(p.price,0)&&isStr(p.unit)&&isStr(p.date)}))return 'Os preços guardados no backup estão com defeito.';
+  if(!Array.isArray(s.history)||!s.history.every(function(c){return c&&isStr(c.id)&&isStr(c.date)&&isNum(c.total,0)&&isNum(c.people,1)&&Array.isArray(c.items)&&c.items.every(function(i){return i&&isStr(i.name)&&isNum(i.qty,0)&&isStr(i.unit)&&isNum(i.price,0)&&isNum(i.total,0)})}))return 'O histórico do backup está com defeito.';
+  return {v:1,updatedAt:Date.now(),demo:false,people:s.people,budget:s.budget,pantry:s.pantry,list:s.list,prices:s.prices,history:s.history};
+}
+var pendingImport=null;
+$('#btnExportar').addEventListener('click',function(){
+  var d=new Date(),dia=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
+  a.download='carrinho-certo-backup-'+dia+'.json';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
+  toast('Backup baixado');
+});
+$('#btnImportar').addEventListener('click',function(){$('#bkErro').textContent='';$('#arqBackup').click()});
+$('#arqBackup').addEventListener('change',function(){
+  var f=this.files[0];this.value='';
+  if(!f)return;
+  f.text().then(function(txt){
+    var s;
+    try{s=JSON.parse(txt)}catch(e){throw new Error('O arquivo não é um JSON válido. Escolha o arquivo carrinho-certo-backup-….json.')}
+    var r=checkBackup(s);
+    if(typeof r==='string')throw new Error(r);
+    pendingImport=r;$('#bkErro').textContent='';
+    var n=function(k,um,v){return k+' '+(k===1?um:v)};
+    $('#impTxt').textContent='Vai entrar: '+n(r.pantry.length,'produto','produtos')+' em casa, '+n(r.list.length,'item','itens')+' na lista e '+n(r.history.length,'compra','compras')+' no histórico.';
+    openDlg($('#dlgImport'));
+  }).catch(function(e){$('#bkErro').textContent='Nada foi alterado. '+e.message});
+});
+$('#fImport').addEventListener('submit',function(e){
+  e.preventDefault();
+  if(!pendingImport)return;
+  state=pendingImport;pendingImport=null;
+  closeDlg($('#dlgImport'));touch();
+  toast('Backup importado');
+});
+$('#impCancelar').addEventListener('click',function(){pendingImport=null;closeDlg($('#dlgImport'))});
+
 /* fecha diálogos ao tocar fora */
-['dlgItem','dlgCasa','dlgFim','dlgCopia'].forEach(function(id){
+['dlgItem','dlgCasa','dlgFim','dlgCopia','dlgImport'].forEach(function(id){
   var d=document.getElementById(id);
   d.addEventListener('click',function(e){if(e.target===d)closeDlg(d)});
 });
