@@ -540,7 +540,7 @@ function renderCasa(){
     }
     return '<li class="item"><div class="item-h"><button type="button" class="item-n" data-act="edit-casa" data-id="'+p.id+'">'+esc(p.name)+'</button>'+chip+'</div>'
       +'<div class="item-b"><div class="step" role="group" aria-label="Quantidade de '+esc(p.name)+' em casa"><button type="button" data-act="have-" data-id="'+p.id+'" aria-label="Diminuir"'+(p.have<=0?' disabled':'')+'>−</button><span class="num">'+fmtQty(p.have)+' '+p.unit+'</span><button type="button" data-act="have+" data-id="'+p.id+'" aria-label="Aumentar">+</button></div>'
-      +(meta?'<span class="meta">'+meta+'</span>':'')+'</div></li>';
+      +(meta?'<span class="meta">'+meta+'</span>':'')+'<button type="button" class="tirar" data-act="del-casa" data-id="'+p.id+'" aria-label="Excluir '+esc(p.name)+' do estoque">Excluir</button></div></li>';
   }).join('');
   $('#listaCasa').innerHTML=html||'<li class="vazio">Nada guardado ainda. Cadastre o que já tem para não comprar em dobro.</li>';
   var bt=$('#btnFalta'),send=toSend().length;
@@ -720,6 +720,7 @@ document.addEventListener('click',function(e){
     else if(act==='pegar'&&it)openItem(it,'plan');
     else if(act==='del'&&it){state.list=state.list.filter(function(x){return x.id!==id});touch()}
     else if(act==='edit-casa'&&pa)openCasa(pa);
+    else if(act==='del-casa'&&pa){state.pantry=state.pantry.filter(function(x){return x.id!==id});touch();toast('Excluído: '+pa.name)}
     else if(act==='del-hist'){state.history=state.history.filter(function(c){return c.id!==id});touch();toast('Compra apagada')}
     return;
   }
