@@ -125,6 +125,10 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
 .hint.info{background:var(--info-bg);color:var(--info)}
 .hint.good{background:var(--good-bg);color:var(--good)}
 .hint.warn{background:var(--warn-bg);color:var(--warn)}
+.inrow{display:flex;gap:8px}
+.mic{flex:none;width:44px;height:44px;border-radius:10px;border:1.5px solid var(--line-strong);background:var(--paper);color:var(--brand);display:grid;place-items:center;cursor:pointer}
+.mic[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:var(--paper);animation:pulsa 1.2s ease-in-out infinite}
+@keyframes pulsa{50%{opacity:.6}}
 .previa{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-strong)}
 .previa strong{font-size:20px}
 </style>
@@ -170,7 +174,10 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
     <h2>Colocar no carrinho</h2>
     <p class="ajuda">Digite o produto, a quantidade e o preço da etiqueta. O app faz a conta.</p>
     <div class="grid">
-      <label class="field c6" for="mNome"><span>Produto</span><input class="inp" id="mNome" list="sugestoes" autocomplete="off" enterkeyhint="next" placeholder="Ex.: Leite integral"></label>
+      <div class="field c6"><span><label for="mNome">Produto</label></span>
+        <div class="inrow"><input class="inp" id="mNome" list="sugestoes" autocomplete="off" enterkeyhint="next" placeholder="Ex.: Leite integral">
+        <button type="button" class="mic" id="btnMic" aria-label="Falar o item" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
+      </div>
       <label class="field c2" for="mQtd"><span>Quantidade</span><input class="inp m" id="mQtd" inputmode="decimal" autocomplete="off" value="1"></label>
       <label class="field c2" for="mUn"><span>Unidade</span><select class="inp" id="mUn"></select></label>
       <label class="field c2" for="mPreco"><span id="mPrecoLbl">Preço por un</span><input class="inp m" id="mPreco" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
@@ -945,6 +952,41 @@ $('#btnCopiar').addEventListener('click',function(){
   }catch(e){showCopy(txt,'Não consegui copiar sozinho. Selecione o texto e copie.')}
 });
 $('#copiaFechar').addEventListener('click',function(){closeDlg($('#dlgCopia'))});
+
+/* ---------- voz: a fala vira rascunho no formulário, nunca adiciona sozinha ---------- */
+(function(){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition,btn=$('#btnMic');
+  if(!SR)return;
+  btn.hidden=false;
+  var rec=null;
+  var parar=function(){btn.setAttribute('aria-pressed','false');btn.setAttribute('aria-label','Falar o item');rec=null};
+  var ERROS={'not-allowed':'O microfone está bloqueado. Libere o acesso ao microfone nas configurações do navegador.','service-not-allowed':'O microfone está bloqueado. Libere o acesso ao microfone nas configurações do navegador.','no-speech':'Não ouvi nada. Toque no microfone e fale de novo.','audio-capture':'Não achei um microfone neste aparelho.','network':'O reconhecimento de voz precisa de internet. Digite o item.'};
+  btn.addEventListener('click',function(){
+    if(rec){rec.stop();return}
+    $('#mErro').textContent='';
+    try{rec=new SR()}catch(e){$('#mErro').textContent='Não consegui ligar o microfone.';return}
+    rec.lang='pt-BR';rec.interimResults=false;rec.maxAlternatives=1;
+    rec.onresult=function(e){aplicarFala(e.results[0][0].transcript)};
+    rec.onerror=function(e){if(e.error!=='aborted')$('#mErro').textContent=ERROS[e.error]||'Não consegui entender. Tente de novo.'};
+    rec.onend=parar;
+    try{rec.start()}catch(e){parar();$('#mErro').textContent='Não consegui ligar o microfone.';return}
+    btn.setAttribute('aria-pressed','true');btn.setAttribute('aria-label','Parar de ouvir');
+    toast('Ouvindo… Ex.: dois quilos de arroz a seis e noventa');
+  });
+})();
+function aplicarFala(txt){
+  var r=Logica.lerFala(txt);
+  if(!r.produto){$('#mErro').textContent='Não entendi “'+txt+'”. Tente: dois quilos de arroz a seis e noventa.';return}
+  priceTouched=false;
+  $('#mNome').value=r.produto;
+  $('#mNome').dispatchEvent(new Event('input')); /* puxa unidade e preço da última compra, se houver */
+  $('#mQtd').value=String(r.quantidade).replace('.',',');
+  if(r.unidade)$('#mUn').value=r.unidade;
+  else if(!state.prices[norm(r.produto)])$('#mUn').value='un';
+  if(r.preco!=null){$('#mPreco').value=r.preco.toFixed(2).replace('.',',');priceTouched=true}
+  mUpdate();$('#mNome').focus();
+  toast('Ouvi: “'+txt+'”. Confira e toque em Adicionar.');
+}
 
 /* ---------- Qual compensa mais? ---------- */
 var CMP_UN=['g','kg','ml','L','un'];

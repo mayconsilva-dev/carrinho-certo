@@ -1,6 +1,6 @@
 // Guarda o app no aparelho para abrir sem internet (cache primeiro).
 // Ao mudar algum arquivo, troque a versão: o app mostra "Nova versão disponível".
-const CACHE = 'carrinho-certo-v7';
+const CACHE = 'carrinho-certo-v8';
 const FILES = ['./', './index.html', './CarrinhoCerto.html', './logica.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];
