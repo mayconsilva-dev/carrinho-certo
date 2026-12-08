@@ -1,3 +1,3 @@
 # Roadmap
 
-- **Ler o QR Code da NFC-e** para importar a compra direto do cupom fiscal. Fica para depois: precisa de backend, e cada SEFAZ tem um formato de página diferente.
+- **Importar os itens da NFC-e.** Hoje o QR Code registra a compra com data, loja e total (aba Histórico → "Registrar pela nota fiscal"). Os itens ficam no site da SEFAZ: buscar exige backend (o navegador barra por CORS) e cada estado tem um formato de página diferente.
