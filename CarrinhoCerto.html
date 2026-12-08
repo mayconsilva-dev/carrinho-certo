@@ -257,6 +257,11 @@ h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:
     <h2 id="hHist">Compras finalizadas</h2>
     <div id="listaHist"></div>
   </section>
+  <section class="card" aria-labelledby="hNota">
+    <h2 id="hNota">Comprou sem usar o app?</h2>
+    <p class="ajuda">Leia o QR Code do cupom fiscal (NFC-e) para guardar a compra no histórico.</p>
+    <div class="acoes"><button type="button" class="btn sec" id="btnNota">Registrar pela nota fiscal</button></div>
+  </section>
   <section class="card" aria-labelledby="hBackup">
     <h2 id="hBackup">Backup</h2>
     <p class="ajuda">Guarde uma cópia de tudo (casa, lista e histórico) num arquivo. Serve para trocar de celular ou não perder nada.</p>
@@ -405,6 +410,29 @@ body.com-barra .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
     <div class="acoes">
       <button type="submit" class="btn">Substituir meus dados</button>
       <button type="button" class="btn sec" id="impCancelar">Cancelar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgNota" aria-labelledby="notaT">
+  <form class="dlg" id="fNota" novalidate>
+    <h2 id="notaT">Registrar pela nota fiscal</h2>
+    <video id="notaVideo" playsinline muted hidden style="width:100%;border-radius:12px;background:#000"></video>
+    <button type="button" class="btn" id="notaCam" hidden>Escanear o QR Code</button>
+    <label class="field" for="notaTxt"><span>Link do QR Code ou chave de acesso</span><input class="inp" id="notaTxt" autocomplete="off" placeholder="https://… ou 44 números"></label>
+    <p class="meta" id="notaSemCam" hidden style="margin:0">Este navegador não lê QR Code aqui. Aponte a câmera do celular para o QR Code, copie o link que aparecer e cole acima.</p>
+    <p class="erro" id="notaErro" role="alert"></p>
+    <div id="notaDados" hidden style="display:flex;flex-direction:column;gap:10px">
+      <p id="notaInfo" class="meta" style="margin:0"></p>
+      <a id="notaLink" target="_blank" rel="noopener noreferrer" hidden>Ver os itens no site da Sefaz</a>
+      <div class="grid">
+        <label class="field c3" for="notaData"><span>Data da compra</span><input class="inp" type="date" id="notaData"></label>
+        <label class="field c3" for="notaTotal"><span>Total pago R$</span><input class="inp m" id="notaTotal" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+      </div>
+    </div>
+    <div class="acoes">
+      <button type="submit" class="btn" id="notaSalvar" disabled>Salvar no histórico</button>
+      <button type="button" class="btn sec" id="notaCancelar">Cancelar</button>
     </div>
   </form>
 </dialog>
@@ -662,8 +690,10 @@ function renderHist(){
   var pp=h.reduce(function(s,c){return s+c.total/Math.max(1,c.people)},0)/h.length;
   $('#stats').innerHTML='<div class="stat"><span class="lbl">Média por compra</span><strong class="num">'+fmtBRL(med)+'</strong></div><div class="stat"><span class="lbl">Média por pessoa</span><strong class="num">'+fmtBRL(pp)+'</strong></div>';
   $('#listaHist').innerHTML=h.map(function(c){
-    return '<details class="compra"><summary><span><b>'+fmtDate(c.date)+'</b><br><span class="meta">'+c.items.length+(c.items.length===1?' item':' itens')+' · '+c.people+(c.people===1?' pessoa':' pessoas')+'</span></span><span class="tot"><strong class="num">'+fmtBRL(c.total)+'</strong><span class="meta num">'+fmtBRL(c.total/Math.max(1,c.people))+' por pessoa</span></span></summary>'
-      +'<ul>'+c.items.map(function(i){return '<li><span>'+esc(i.name)+' <span class="meta">'+fmtQty(i.qty)+' '+i.unit+' × '+fmtBRL(i.price)+'</span></span><span class="num">'+fmtBRL(i.total)+'</span></li>'}).join('')+'</ul>'
+    var nota=c.nota&&!c.items.length;
+    var link=c.nota&&/^https?:\/\//i.test(c.nota.url||'')?'<p class="meta" style="margin:0 0 10px"><a href="'+esc(c.nota.url)+'" target="_blank" rel="noopener noreferrer">Ver os itens no site da Sefaz</a></p>':'';
+    return '<details class="compra"><summary><span><b>'+fmtDate(c.date)+'</b><br><span class="meta">'+(nota?'Pela nota fiscal':c.items.length+(c.items.length===1?' item':' itens'))+' · '+c.people+(c.people===1?' pessoa':' pessoas')+'</span></span><span class="tot"><strong class="num">'+fmtBRL(c.total)+'</strong><span class="meta num">'+fmtBRL(c.total/Math.max(1,c.people))+' por pessoa</span></span></summary>'
+      +(c.items.length?'<ul>'+c.items.map(function(i){return '<li><span>'+esc(i.name)+' <span class="meta">'+fmtQty(i.qty)+' '+i.unit+' × '+fmtBRL(i.price)+'</span></span><span class="num">'+fmtBRL(i.total)+'</span></li>'}).join('')+'</ul>':'')+link
       +'<button type="button" class="btn bad" data-act="del-hist" data-id="'+c.id+'">Apagar esta compra</button></details>';
   }).join('');
 }
@@ -1042,6 +1072,66 @@ $('#btnComparar').addEventListener('click',function(){
 });
 $('#cmpFechar').addEventListener('click',function(){closeDlg($('#dlgComparar'))});
 
+/* ---------- registrar pela nota fiscal (NFC-e) ---------- */
+(function(){
+  var dlg=$('#dlgNota'),video=$('#notaVideo'),lida=null,stream=null;
+  var pad=function(n){return String(n).padStart(2,'0')};
+  var temCam=!!(window.BarcodeDetector&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+  function pararCam(){if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}video.hidden=true;$('#notaCam').hidden=!temCam}
+  function ler(txt){
+    lida=null;$('#notaDados').hidden=true;$('#notaSalvar').disabled=true;$('#notaErro').textContent='';
+    if(!txt.trim())return;
+    var r=Logica.lerNfce(txt);
+    if(r.erro){$('#notaErro').textContent=r.erro;return}
+    if(state.history.some(function(c){return c.nota&&c.nota.chave===r.chave})){$('#notaErro').textContent='Esta nota já está no histórico.';return}
+    lida=r;
+    var c=r.cnpj;
+    $('#notaInfo').textContent='Nota de '+pad(r.mes)+'/'+r.ano+' · loja CNPJ '+c.slice(0,2)+'.'+c.slice(2,5)+'.'+c.slice(5,8)+'/'+c.slice(8,12)+'-'+c.slice(12);
+    $('#notaLink').hidden=!r.url;if(r.url)$('#notaLink').href=r.url;
+    var hoje=new Date(),mesmo=hoje.getFullYear()===r.ano&&hoje.getMonth()+1===r.mes;
+    var ini=r.ano+'-'+pad(r.mes)+'-',ult=new Date(r.ano,r.mes,0).getDate();
+    $('#notaData').min=ini+'01';$('#notaData').max=ini+pad(ult);
+    $('#notaData').value=ini+pad(r.dia||(mesmo?hoje.getDate():1));
+    $('#notaTotal').value=r.total?r.total.toFixed(2).replace('.',','):'';
+    $('#notaDados').hidden=false;$('#notaSalvar').disabled=false;
+    if(!r.total)$('#notaTotal').focus();
+  }
+  $('#btnNota').addEventListener('click',function(){
+    $('#notaTxt').value='';ler('');
+    $('#notaSemCam').hidden=temCam;pararCam();
+    openDlg(dlg);
+  });
+  $('#notaTxt').addEventListener('input',function(){ler(this.value)});
+  $('#notaCam').addEventListener('click',function(){
+    $('#notaErro').textContent='';
+    var det=new BarcodeDetector({formats:['qr_code']});
+    navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(s){
+      stream=s;video.srcObject=s;video.hidden=false;$('#notaCam').hidden=true;
+      return video.play();
+    }).then(function procura(){
+      if(!stream)return;
+      det.detect(video).then(function(cs){
+        if(cs.length){$('#notaTxt').value=cs[0].rawValue;pararCam();ler(cs[0].rawValue);return}
+        setTimeout(procura,250);
+      }).catch(function(){setTimeout(procura,250)});
+    }).catch(function(){pararCam();$('#notaErro').textContent='Não consegui abrir a câmera. Libere o acesso à câmera ou cole o link do QR Code.'});
+  });
+  dlg.addEventListener('close',pararCam);
+  $('#notaCancelar').addEventListener('click',function(){closeDlg(dlg);pararCam()});
+  $('#fNota').addEventListener('submit',function(e){
+    e.preventDefault();
+    if(!lida)return;
+    var total=parseNum($('#notaTotal').value),d=$('#notaData').value.split('-').map(Number);
+    if(!(total>0)){$('#notaErro').textContent='Informe o total pago (está no cupom).';$('#notaTotal').focus();return}
+    if(d.length!==3||!d[2]){$('#notaErro').textContent='Informe a data da compra.';return}
+    state.history.push({id:uid(),date:new Date(d[0],d[1]-1,d[2],12).toISOString(),total:Math.round(total*100)/100,people:state.people,items:[],nota:{chave:lida.chave,url:lida.url}});
+    state.history.sort(function(a,b){return a.date<b.date?1:-1});
+    state.history=state.history.slice(0,40);
+    closeDlg(dlg);pararCam();touch();
+    toast('Compra de '+fmtBRL(total)+' salva no histórico');
+  });
+})();
+
 /* ---------- backup ---------- */
 function isNum(n,min){return typeof n==='number'&&isFinite(n)&&n>=min}
 function isStr(x){return typeof x==='string'}
@@ -1092,7 +1182,7 @@ $('#fImport').addEventListener('submit',function(e){
 $('#impCancelar').addEventListener('click',function(){pendingImport=null;closeDlg($('#dlgImport'))});
 
 /* fecha diálogos ao tocar fora */
-['dlgItem','dlgCasa','dlgFim','dlgCopia','dlgImport','dlgComparar'].forEach(function(id){
+['dlgItem','dlgCasa','dlgFim','dlgCopia','dlgImport','dlgComparar','dlgNota'].forEach(function(id){
   var d=document.getElementById(id);
   d.addEventListener('click',function(e){if(e.target===d)closeDlg(d)});
 });
