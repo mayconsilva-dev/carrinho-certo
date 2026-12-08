@@ -134,7 +134,36 @@
     };
   }
 
-  var api = { compararOpcoes: compararOpcoes, lerFala: lerFala };
+  /* ---------- NFC-e: o que dá para tirar do QR Code sem internet ---------- */
+  function dvChave(c) {
+    var soma = 0, peso = 2;
+    for (var i = 42; i >= 0; i--) { soma += Number(c[i]) * peso; peso = peso === 9 ? 2 : peso + 1 }
+    var r = soma % 11;
+    return r < 2 ? 0 : 11 - r;
+  }
+  /* texto: link do QR Code ou a chave de 44 dígitos. Devolve {erro} ou
+     {chave, url (ou null), cnpj, ano, mes, dia (ou null), total (ou null)} */
+  function lerNfce(texto) {
+    var t = String(texto || '').trim(), url = /^https?:\/\//i.test(t) ? t : null;
+    var p = (t.match(/[?&]p=([^&#]+)/i) || [])[1];
+    var partes = p ? decodeURIComponent(p).split('|') : [];
+    var chave = (partes[0] || (t.match(/chNFe=(\d{44})/i) || [])[1] || t).replace(/\D/g, '');
+    if (chave.length !== 44) return { erro: 'Não achei a chave da nota. Cole o link do QR Code ou os 44 números da chave de acesso.' };
+    if (dvChave(chave) !== Number(chave[43])) return { erro: 'A chave de acesso não confere. Confira os 44 números.' };
+    var dia = null, total = null;
+    if (partes.length >= 8) { dia = Number(partes[3]); total = Number(partes[4]) } // QR de contingência (offline) traz dia e valor
+    var v1 = t.match(/[?&]vNF=([\d.]+)/i); // QR antigo (versão 1)
+    if (total == null && v1) total = Number(v1[1]);
+    return {
+      chave: chave, url: url,
+      cnpj: chave.slice(6, 20),
+      ano: 2000 + Number(chave.slice(2, 4)), mes: Number(chave.slice(4, 6)),
+      dia: dia >= 1 && dia <= 31 ? dia : null,
+      total: total > 0 ? total : null
+    };
+  }
+
+  var api = { compararOpcoes: compararOpcoes, lerFala: lerFala, lerNfce: lerNfce };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.Logica = api;
 })(this);
